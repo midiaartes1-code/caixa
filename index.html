@@ -841,7 +841,13 @@ function doLogout(){
 /* Todas as alterações passam por commit(): leem o dado atual do banco dentro de uma transação e só então gravam.
    As regras de negócio (o que entra, o que sai, descontos, datas) são as mesmas de antes. */
 function quemLanca(){ return USERS[state.currentUser] ? USERS[state.currentUser].nome : state.currentUser; }
-function mudouDesde(atual, fotoJSON){ return !!fotoJSON && JSON.stringify(atual) !== fotoJSON; }
+/* Compara o conteúdo sem depender da ordem dos campos: o Firestore devolve os campos em ordens diferentes
+   na leitura comum e na leitura dentro da transação. */
+function canonico(v){ return JSON.stringify(v, (k, x)=>(x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((o, kk)=>{ o[kk] = x[kk]; return o; }, {}) : x); }
+function mudouDesde(atual, fotoJSON){
+  if(!fotoJSON) return false;
+  try { return canonico(atual) !== canonico(JSON.parse(fotoJSON)); } catch(e){ return true; }
+}
 const MSG_MUDOU = 'Este registro foi alterado em outro aparelho enquanto você estava com ele aberto. A tela foi atualizada: confira e tente de novo.';
 
 async function addEntry(form){
@@ -1712,7 +1718,7 @@ async function atualizarAoVoltar(){
   ultimaBusca = performance.now();
   const rev = state.rev || 0, cm = state.currentMonth;
   const meses = [...new Set([cm, monthKeyOf(todayISO())])];
-  const foto = ()=>JSON.stringify([meses.map(k=>state.monthCache[k]), state.payablesCache[cm], state.equipe]);
+  const foto = ()=>canonico([meses.map(k=>state.monthCache[k]), state.payablesCache[cm], state.equipe]);
   const antes = foto();
   let lidos;
   try {
